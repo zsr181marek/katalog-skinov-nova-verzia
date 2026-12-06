@@ -63,6 +63,10 @@
                     </li>
 
                     <li class="nav-item">
+                        <a class="nav-link mx-lg-2" href="pridat-mod.html">PRIDAŤ MOD</a>
+                    </li>
+
+                    <li class="nav-item">
                         <a class="nav-link mx-lg-2" href="prihlasenie.html">PRIHLÁSENIE</a>
                     </li>
 
@@ -135,14 +139,13 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-client.js"></script>
 <script>
-  const TURNSTILE_SITE_KEY = "0x4AAAAAAF595nZNCcL4_iSk";
   let loginWidgetId = null;
 
   function onTurnstileLoad() {
     loginWidgetId = turnstile.render("#turnstile-login", {
-      sitekey: TURNSTILE_SITE_KEY,
+      sitekey: window.SITE_CONFIG.turnstileSiteKey,
       theme: "auto"
     });
   }
@@ -150,11 +153,6 @@
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>
 
 <script>
-  const SUPABASE_URL = "https://dhqnvsseamfbzbdwerut.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_i0ewGk_1lebSVchuqkJbog_XbchvjxD";
-  window.siteSupabase = window.siteSupabase || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  const supabaseClient = window.siteSupabase;
-
   const form = document.getElementById("loginForm");
   const message = document.getElementById("message");
   const button = document.getElementById("loginButton");
@@ -178,6 +176,7 @@
     button.disabled = true;
     button.textContent = "Prihlasujem...";
     try {
+      const supabaseClient = await window.getSiteSupabase();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
       const { error } = await supabaseClient.auth.signInWithPassword({

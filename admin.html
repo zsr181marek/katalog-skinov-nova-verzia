@@ -1,42 +1,65 @@
-
 <!doctype html>
 <html lang="sk">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Administrácia komentárov</title>
+  <title>Administrácia katalógu</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     body{background:#f5f6f8}
     .review-admin-card{background:#fff;border:1px solid #ddd;border-radius:12px;padding:18px;margin-bottom:16px}
     .review-admin-card textarea{width:100%;min-height:90px}
     .muted{color:#666;font-size:.9rem}
+    .sub-img-preview{max-width:260px;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid #ddd}
   </style>
 </head>
 <body>
   <main class="container py-4" style="max-width:950px">
     <div class="d-flex justify-content-between align-items-center gap-3 mb-4">
       <div>
-        <h1 class="h3 mb-1">Správa hodnotení</h1>
-        <p class="muted mb-0">Komentáre ku katalógovým položkám a odpovede správcu.</p>
+        <h1 class="h3 mb-1">Administrácia katalógu</h1>
+        <p class="muted mb-0">Schvaľovanie používateľských módov a správa hodnotení.</p>
       </div>
       <a href="index.html" class="btn btn-outline-secondary">Späť na katalóg</a>
     </div>
 
     <div id="admin-status" class="alert alert-info">Overujem prihlásenie…</div>
-    <div id="admin-list"></div>
+
+    <section id="submissions-section" hidden class="mb-5">
+      <h2 class="h4 mb-3">Požiadavky na nové módy / skiny</h2>
+      <div id="submissions-list"></div>
+    </section>
+
+    <section id="reviews-section" hidden>
+      <h2 class="h4 mb-3">Hodnotenia a komentáre</h2>
+      <div id="admin-list"></div>
+    </section>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-client.js"></script>
   <script>
     "use strict";
 
-    const SUPABASE_URL = "https://dhqnvsseamfbzbdwerut.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_i0ewGk_1lebSVchuqkJbog_XbchvjxD";
-
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const statusBox = document.getElementById("admin-status");
+    const submissionsSection = document.getElementById("submissions-section");
+    const submissionsList = document.getElementById("submissions-list");
+    const reviewsSection = document.getElementById("reviews-section");
     const list = document.getElementById("admin-list");
+
+    const CATEGORY_LABELS = {
+      "motorove-rusne": "Motorové rušne",
+      "elektricke-rusne": "Elektrické rušne",
+      "motorove-vozne": "Motorové vozne",
+      "vozne": "Vozne",
+      "kabiny-zvuky": "Kabíny a zvuky",
+      "aktivity": "Aktivity"
+    };
+
+    const STATUS_BADGE = {
+      pending: { text: "Čaká na schválenie", cls: "bg-warning text-dark" },
+      approved: { text: "Schválené", cls: "bg-success" },
+      rejected: { text: "Zamietnuté", cls: "bg-danger" }
+    };
 
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
       "&":"&amp;",
@@ -48,12 +71,15 @@
 
     const date = s => new Date(s).toLocaleString("sk-SK");
 
+    let db = null;
+
     async function start() {
+      db = await window.getSiteSupabase();
       const { data: { user } } = await db.auth.getUser();
 
       if (!user) {
         statusBox.className = "alert alert-warning";
-        statusBox.innerHTML = 'Na správu komentárov sa musíte <a href="prihlasenie.html">prihlásiť</a>.';
+        statusBox.innerHTML = 'Na vstup do administrácie sa musíte <a href="prihlasenie.html">prihlásiť</a>.';
         return;
       }
 
@@ -70,16 +96,153 @@
       }
 
       statusBox.className = "alert alert-success";
-      statusBox.textContent = "Prihlásený administrátor: " + (user.email || user.id);
+      statusBox.textContent = "Prihlásený ako administrátor.";
+      submissionsSection.hidden = false;
+      reviewsSection.hidden = false;
 
-      await refresh();
+      await Promise.all([refreshSubmissions(), refreshReviews()]);
     }
 
-    async function refresh() {
+    function wireDeleteConfirm(button, onConfirm) {
+      button.addEventListener("click", async () => {
+        if (button.dataset.confirming !== "1") {
+          button.dataset.confirming = "1";
+          button.textContent = "Potvrdiť zmazanie";
+          setTimeout(() => {
+            if (button.isConnected && !button.disabled) {
+              button.dataset.confirming = "0";
+              button.textContent = "Zmazať";
+            }
+          }, 4000);
+          return;
+        }
+        await onConfirm();
+      });
+    }
+
+    async function refreshSubmissions() {
+      submissionsList.innerHTML = '<p class="text-muted">Načítavam požiadavky…</p>';
+
+      const { data, error } = await db
+        .from("catalog_submissions")
+        .select("id,title,category,mod_type,description,image_url,download_url,status,admin_note,created_at")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        submissionsList.innerHTML = '<div class="alert alert-danger">Požiadavky sa nepodarilo načítať. Skontrolujte SQL nastavenia.</div>';
+        console.error(error);
+        return;
+      }
+
+      if (!data.length) {
+        submissionsList.innerHTML = '<p class="text-muted">Zatiaľ tu nie sú žiadne požiadavky na nové módy.</p>';
+        return;
+      }
+
+      // Čakajúce požiadavky zobraziť ako prvé
+      data.sort((a, b) => (a.status === "pending" ? -1 : 1) - (b.status === "pending" ? -1 : 1));
+
+      submissionsList.innerHTML = data.map(s => {
+        const subId = Number(s.id);
+        const st = STATUS_BADGE[s.status] || STATUS_BADGE.pending;
+        const safeImg = window.isSafeHttpsUrl(s.image_url) ? esc(s.image_url) : "";
+        const safeDownload = window.isSafeHttpsUrl(s.download_url) ? esc(s.download_url) : "#";
+        return `
+          <article class="review-admin-card">
+            <div class="d-flex justify-content-between gap-2 flex-wrap mb-2">
+              <div>
+                <h3 class="h5 mb-1">${esc(s.title)}</h3>
+                <span class="badge ${st.cls}">${st.text}</span>
+                <span class="badge bg-secondary">${esc(CATEGORY_LABELS[s.category] || s.category)}</span>
+                <span class="badge bg-light text-dark border">${esc(s.mod_type)}</span>
+              </div>
+              <span class="muted">${date(s.created_at)}</span>
+            </div>
+
+            <div class="d-flex gap-3 flex-wrap align-items-start my-2">
+              ${safeImg ? `<img src="${safeImg}" alt="${esc(s.title)}" class="sub-img-preview">` : ""}
+              <div class="flex-grow-1" style="min-width:220px">
+                <p class="mb-2">${esc(s.description)}</p>
+                <p class="mb-2">
+                  <strong>Odkaz na stiahnutie:</strong>
+                  <a href="${safeDownload}" target="_blank" rel="noopener noreferrer">${safeDownload}</a>
+                </p>
+              </div>
+            </div>
+
+            <label class="form-label fw-semibold" for="sub-note-${subId}">Poznámka správcu (nepovinné)</label>
+            <input type="text" class="form-control mb-2" id="sub-note-${subId}" maxlength="500"
+              value="${esc(s.admin_note || "")}" placeholder="Dôvod zamietnutia alebo poznámka…">
+
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+              <button class="btn btn-success" data-sub-approve="${subId}">Schváliť</button>
+              <button class="btn btn-warning" data-sub-reject="${subId}">Zamietnuť</button>
+              <button class="btn btn-outline-danger" data-sub-delete="${subId}">Zmazať</button>
+              <span class="muted" id="sub-msg-${subId}"></span>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      async function updateStatus(id, status) {
+        const note = document.getElementById("sub-note-" + id).value.trim();
+        const msg = document.getElementById("sub-msg-" + id);
+        msg.textContent = "Ukladám…";
+
+        const { error: updateErr } = await db
+          .from("catalog_submissions")
+          .update({
+            status,
+            admin_note: note || null,
+            reviewed_at: new Date().toISOString()
+          })
+          .eq("id", id);
+
+        if (updateErr) {
+          msg.textContent = "Chyba pri ukladaní.";
+          console.error(updateErr);
+        } else {
+          await refreshSubmissions();
+        }
+      }
+
+      submissionsList.querySelectorAll("[data-sub-approve]").forEach(btn => {
+        btn.addEventListener("click", () => updateStatus(btn.dataset.subApprove, "approved"));
+      });
+
+      submissionsList.querySelectorAll("[data-sub-reject]").forEach(btn => {
+        btn.addEventListener("click", () => updateStatus(btn.dataset.subReject, "rejected"));
+      });
+
+      submissionsList.querySelectorAll("[data-sub-delete]").forEach(btn => {
+        wireDeleteConfirm(btn, async () => {
+          const id = btn.dataset.subDelete;
+          const msg = document.getElementById("sub-msg-" + id);
+          btn.disabled = true;
+          btn.textContent = "Mažem…";
+
+          const { error: delErr } = await db
+            .from("catalog_submissions")
+            .delete()
+            .eq("id", id);
+
+          if (delErr) {
+            btn.disabled = false;
+            btn.textContent = "Zmazať";
+            msg.textContent = "Nepodarilo sa zmazať.";
+            console.error(delErr);
+          } else {
+            await refreshSubmissions();
+          }
+        });
+      });
+    }
+
+    async function refreshReviews() {
       list.innerHTML = '<p class="text-muted">Načítavam komentáre…</p>';
 
       const { data, error } = await db.from("catalog_reviews")
-        .select("id,item_name,item_key,rating,comment,created_at,admin_reply,admin_reply_at,user_id")
+        .select("id,item_name,item_key,rating,comment,created_at,admin_reply,admin_reply_at")
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -93,13 +256,15 @@
         return;
       }
 
-      list.innerHTML = data.map(r => `
+      list.innerHTML = data.map(r => {
+        const revId = Number(r.id);
+        return `
         <article class="review-admin-card">
           <div class="d-flex justify-content-between gap-3 flex-wrap">
-            <h2 class="h5 mb-1">
+            <h3 class="h5 mb-1">
               ${esc(r.item_name)}
-              <span class="text-warning">${"★".repeat(r.rating)}${"☆".repeat(5-r.rating)}</span>
-            </h2>
+              <span class="text-warning">${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}${"☆".repeat(5 - Math.max(0, Math.min(5, Number(r.rating) || 0)))}</span>
+            </h3>
             <span class="muted">${date(r.created_at)}</span>
           </div>
 
@@ -108,32 +273,30 @@
             ${esc(r.comment || "Bez textového komentára")}
           </p>
 
-          <p class="muted">ID používateľa: ${esc(r.user_id)}</p>
-
-          <label class="form-label fw-semibold" for="reply-${r.id}">
+          <label class="form-label fw-semibold" for="reply-${revId}">
             Odpoveď správcu
           </label>
 
           <textarea class="form-control mb-2"
-            id="reply-${r.id}"
+            id="reply-${revId}"
             maxlength="2000"
             placeholder="Napíšte odpoveď…">${esc(r.admin_reply || "")}</textarea>
 
           <div class="d-flex gap-2 align-items-center flex-wrap">
-            <button class="btn btn-primary" data-save="${r.id}">
+            <button class="btn btn-primary" data-save="${revId}">
               Uložiť odpoveď
             </button>
 
-            <button class="btn btn-danger" data-delete="${r.id}">
-              🗑 Zmazať komentár
+            <button class="btn btn-danger" data-delete="${revId}">
+              Zmazať
             </button>
 
-            <span class="muted" id="msg-${r.id}"></span>
+            <span class="muted" id="msg-${revId}"></span>
           </div>
         </article>
-      `).join("");
+      `;
+      }).join("");
 
-      // Uloženie odpovede správcu
       list.querySelectorAll("[data-save]").forEach(button => {
         button.addEventListener("click", async () => {
           const id = button.dataset.save;
@@ -159,14 +322,10 @@
         });
       });
 
-      // Zmazanie komentára
       list.querySelectorAll("[data-delete]").forEach(button => {
-        button.addEventListener("click", async () => {
+        wireDeleteConfirm(button, async () => {
           const id = button.dataset.delete;
-
-          if (!confirm("Naozaj chceš natrvalo zmazať toto hodnotenie a komentár?")) {
-            return;
-          }
+          const msg = document.getElementById("msg-" + id);
 
           button.disabled = true;
           button.textContent = "Mažem…";
@@ -178,11 +337,11 @@
 
           if (deleteError) {
             button.disabled = false;
-            button.textContent = "🗑 Zmazať komentár";
-            alert("Komentár sa nepodarilo vymazať. Skontroluj RLS pravidlá.");
+            button.textContent = "Zmazať";
+            msg.textContent = "Nepodarilo sa vymazať (skontrolujte RLS).";
             console.error(deleteError);
           } else {
-            await refresh();
+            await refreshReviews();
           }
         });
       });

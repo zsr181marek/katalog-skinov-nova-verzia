@@ -70,8 +70,11 @@ html {
 }
 
 body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
     padding-top: 70px;
-    padding-bottom: 48px;
+    padding-bottom: 0;
     background: var(--bg);
     color: var(--text);
     font-family: 'Nunito', sans-serif;
@@ -513,16 +516,14 @@ html[data-theme="dark"] .form-control:disabled {
 }
 
 .navbar .auth-indicator {
-    position: absolute;
-    top: 50%;
-    right: 15px;
-    transform: translateY(-50%);
+    position: static;
+    transform: none;
     display: inline-flex;
     align-items: center;
     flex-wrap: nowrap;
-    margin: 0;
+    flex-shrink: 0;
+    margin: 0 0 0 10px;
     white-space: nowrap;
-    z-index: 10001;
 }
 
 .navbar .auth-status-nav-item {
@@ -1099,6 +1100,7 @@ Menu je rozbaliteľné do šírky 1349 px.
         flex-direction: column;
         align-items: flex-start;
         width: 100%;
+        margin-top: 8px;
     }
 }
 
@@ -1153,7 +1155,8 @@ Menu je rozbaliteľné do šírky 1349 px.
         flex-direction: row;
         align-items: center;
         flex-wrap: nowrap;
-        gap: 0;
+        gap: 2px;
+        padding-right: 0 !important;
     }
 
     .navbar #offcanvasNavbar .nav-item {
@@ -1164,25 +1167,26 @@ Menu je rozbaliteľné do šírky 1349 px.
     }
 
     .navbar #offcanvasNavbar .nav-link {
-        padding-left: 4.48px;
-        padding-right: 4.48px;
+        margin-left: 2px !important;
+        margin-right: 2px !important;
+        padding-left: 6px;
+        padding-right: 6px;
+        font-size: 0.88rem;
         white-space: nowrap;
     }
 
     .navbar > .container {
         max-width: 100%;
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
     }
 
     /* Indikátor prihlásenia */
 
     .navbar .auth-indicator {
-        position: absolute;
-        top: 50%;
-        right: 15px;
-        transform: translateY(-50%);
-        margin: 0;
+        position: static;
+        transform: none;
+        margin: 0 0 0 10px;
     }
 
     .navbar .auth-status-nav-item {
@@ -1221,10 +1225,15 @@ Menu je rozbaliteľné do šírky 1349 px.
 27. FOOTER
 ========================================================= */
 
+body > section.homepage-more,
+body > .container.mt-4 {
+    margin-bottom: 56px;
+}
+
 .site-footer {
     position: relative;
     width: 100%;
-    margin-top: 70px;
+    margin-top: auto;
     padding: 55px 25px 0;
     background: var(--footer-bg);
     color: #ffffff;
@@ -1721,4 +1730,174 @@ html[data-theme="dark"] .auth-container input:-webkit-autofill:focus {
     .auth-container h1 {
         font-size: 25px;
     }
+}
+
+/* =========================================================
+34. ZVÄČŠENIE KARTY, ADMIN ODKAZ A STAVY MÓDOV
+========================================================= */
+
+.skin-img-wrap,
+.skin-name,
+.latest-image img,
+.latest-info h3 {
+    cursor: pointer;
+}
+
+.auth-admin-link {
+    margin-left: 3px;
+    padding: 0 0 0 8px;
+    border-left: 1px solid #e5e7eb;
+    color: var(--green-h);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.auth-admin-link:hover {
+    text-decoration: underline;
+}
+
+.mod-status-badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.mod-status-pending {
+    background: #ffe8c7;
+    color: #b45309;
+}
+
+.mod-status-approved {
+    background: #d6fcd9;
+    color: #15803d;
+}
+
+.mod-status-rejected {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.skin-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(10, 14, 22, 0.78);
+}
+
+.skin-modal-backdrop[hidden] {
+    display: none;
+}
+
+.skin-modal {
+    position: relative;
+    width: 100%;
+    max-width: 820px;
+    max-height: 92vh;
+    overflow-y: auto;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="light"] .skin-modal {
+    background: #ffffff;
+}
+
+html[data-theme="dark"] .skin-modal {
+    background: #202938;
+}
+
+.skin-modal-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.skin-modal-img-wrap {
+    width: 100%;
+    background: var(--carousel-bg);
+    text-align: center;
+}
+
+.skin-modal-img {
+    display: block;
+    width: 100%;
+    max-height: 60vh;
+    object-fit: contain;
+}
+
+.skin-modal-body {
+    padding: 22px 24px 24px;
+}
+
+.skin-modal-badge {
+    position: static;
+    display: inline-block;
+    margin-bottom: 10px;
+}
+
+.skin-modal-title {
+    margin: 0 0 8px;
+    font-weight: 800;
+}
+
+.skin-modal-desc {
+    margin: 0 0 18px;
+    color: var(--secondary);
+}
+
+.skin-modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.skin-modal-download,
+.skin-modal-category {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.skin-modal-download {
+    background: linear-gradient(135deg, var(--green), var(--green-h));
+    color: #ffffff;
+}
+
+.skin-modal-download:hover {
+    color: #ffffff;
+    filter: brightness(1.05);
+}
+
+.skin-modal-category {
+    border: 1px solid var(--border);
+    background: var(--form-bg);
+    color: var(--text);
+}
+
+.skin-modal-category:hover {
+    color: var(--green-h);
 }

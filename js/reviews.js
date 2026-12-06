@@ -1,81 +1,26 @@
-
-/* 
+/*
    Lazy loading hodnotení a komentárov.
    Supabase a Cloudflare Turnstile sa načítajú až po kliknutí.
-   Na stránke musí byť najprv načítaný js/auth-status.js.
 */
 
 (function () {
     "use strict";
 
-    const SUPABASE_URL = "https://dhqnvsseamfbzbdwerut.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_i0ewK_1lebSVchuqkJbog_XbchvjxD";
-    const SITE_KEY = "0x4AAAAAAF595nZNCcL4_iSk";
-
-    const cards = document.querySelectorAll(".skin-card");
-
-    if (!cards.length) return;
-
-    let supabasePromise = null;
     let turnstilePromise = null;
-    let userPromise = null;
-
-    // =========================================
-    // SUPABASE – načíta sa až po kliknutí
-    // =========================================
+    const statesByCard = new WeakMap();
 
     async function getSupabase() {
-        if (window.siteSupabase) {
-            return window.siteSupabase;
-        }
-
-        if (!supabasePromise) {
-            supabasePromise = new Promise((resolve, reject) => {
-
-                if (window.supabase && window.supabase.createClient) {
-                    resolve();
-                    return;
-                }
-
-                const script = document.createElement("script");
-
-                script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-                script.onload = resolve;
-                script.onerror = () => reject(
-                    new Error("Supabase knižnicu sa nepodarilo načítať.")
-                );
-
-                document.head.appendChild(script);
-            }).then(() => {
-                window.siteSupabase = window.siteSupabase ||
-                    window.supabase.createClient(
-                        SUPABASE_URL,
-                        SUPABASE_KEY
-                    );
-
-                return window.siteSupabase;
-            });
-        }
-
-        return supabasePromise;
+        return window.getSiteSupabase();
     }
-
-
-    // =========================================
-    // CLOUDFLARE TURNSTILE – načíta sa až pri formulári
-    // =========================================
 
     async function getTurnstile() {
         if (window.turnstile) return window.turnstile;
 
         if (!turnstilePromise) {
             turnstilePromise = new Promise((resolve, reject) => {
-
                 const script = document.createElement("script");
-
                 script.src =
                     "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-
                 script.async = true;
                 script.defer = true;
 
@@ -98,34 +43,14 @@
         return turnstilePromise;
     }
 
-
-    // =========================================
-    // PRIHLÁSENÝ POUŽÍVATEĽ
-    // =========================================
-
     async function getCurrentUser() {
-        if (!userPromise) {
-            userPromise = (async () => {
-                const client = await getSupabase();
-
-                const { data, error } = await client.auth.getUser();
-
-                if (error) {
-                    console.warn("Kontrola prihlásenia:", error.message);
-                    return null;
-                }
-
-                return data?.user || null;
-            })();
+        const client = await getSupabase();
+        const { data, error } = await client.auth.getUser();
+        if (error) {
+            return null;
         }
-
-        return userPromise;
+        return data?.user || null;
     }
-
-
-    // =========================================
-    // POMOCNÉ FUNKCIE
-    // =========================================
 
     function itemKey(name) {
         return name.trim()
@@ -137,7 +62,6 @@
             .slice(0, 120);
     }
 
-
     function escapeHtml(value) {
         return String(value ?? "").replace(/[&<>"']/g, ch => ({
             "&": "&amp;",
@@ -148,13 +72,10 @@
         }[ch]));
     }
 
-
     function stars(value) {
-        const n = Number(value) || 0;
-
+        const n = Math.max(0, Math.min(5, Number(value) || 0));
         return `<span class="review-stars" aria-label="${n} z 5">${"★".repeat(n)}<span class="review-stars-empty">${"★".repeat(5 - n)}</span></span>`;
     }
-
 
     function formatCount(count) {
         if (count === 1) return "hodnotenie";
@@ -162,20 +83,13 @@
         return "hodnotení";
     }
 
-
-    // =========================================
-    // NAČÍTANIE HODNOTENÍ JEDNEJ KARTY
-    // =========================================
-
     async function loadReviews(state) {
-        const { card, name, area } = state;
-
+        const { name, area } = state;
         area.innerHTML = '<p class="review-loading">Načítavam hodnotenia...</p>';
 
         try {
             const client = await getSupabase();
             const user = await getCurrentUser();
-
             const key = itemKey(name);
 
             const { data, error } = await client
@@ -188,11 +102,8 @@
 
             state.data = data || [];
             state.user = user;
-
             renderReviews(state);
-
             state.loaded = true;
-
         } catch (error) {
             console.error("Načítanie hodnotení:", error);
 
@@ -212,19 +123,13 @@
         }
     }
 
-
-    // =========================================
-    // ZOBRAZENIE HODNOTENÍ
-    // =========================================
-
     function renderReviews(state) {
         const { area, data, user } = state;
 
-        // Odstránenie predchádzajúcej CAPTCHA
         if (state.widgetId !== null && window.turnstile) {
             try {
                 window.turnstile.remove(state.widgetId);
-            } catch (e) {}
+            } catch {}
         }
 
         state.widgetId = null;
@@ -238,25 +143,21 @@
 
         const reviewsHtml = data.map(r => `
             <article class="review-entry">
-
                 <div class="review-entry-top">
                     ${stars(r.rating)}
                     <time>${new Date(r.created_at).toLocaleDateString("sk-SK")}</time>
                 </div>
-
                 ${r.comment ? `
                     <p class="review-comment">
                         ${escapeHtml(r.comment)}
                     </p>
                 ` : ""}
-
                 ${r.admin_reply ? `
                     <div class="review-admin-reply">
                         <strong>Odpoveď správcu</strong>
                         <p>${escapeHtml(r.admin_reply)}</p>
                     </div>
                 ` : ""}
-
             </article>
         `).join("");
 
@@ -269,10 +170,8 @@
 
             ${user ? `
                 <form class="review-form">
-
                     <label>
                         Vaše hodnotenie
-
                         <select name="rating" required aria-label="Počet hviezdičiek">
                             <option value="">Vyberte hviezdičky</option>
                             <option value="5">★★★★★ – výborné</option>
@@ -285,7 +184,6 @@
 
                     <label>
                         Komentár (nepovinné)
-
                         <textarea name="comment"
                                   rows="3"
                                   maxlength="2000"
@@ -299,11 +197,10 @@
                     </button>
 
                     <p class="review-message" role="status"></p>
-
                 </form>
             ` : `
                 <p class="review-login-note">
-                    <a href="/katalog-skinov-nova-verzia/prihlasenie.html">
+                    <a href="prihlasenie.html">
                         Prihláste sa
                     </a>,
                     ak chcete hodnotiť alebo komentovať.
@@ -320,14 +217,35 @@
         }
     }
 
+    async function saveReviewDirect(client, user, state, rating, comment) {
+        const { data: adminRole } = await client
+            .from("catalog_admins")
+            .select("user_id")
+            .eq("user_id", user.id)
+            .maybeSingle();
 
-    // =========================================
-    // FORMULÁR A CAPTCHA
-    // =========================================
+        if (adminRole) {
+            throw new Error("Správca nemôže pridávať bežné hodnotenia, použite admin.html.");
+        }
+
+        const { error } = await client
+            .from("catalog_reviews")
+            .upsert(
+                {
+                    user_id: user.id,
+                    item_key: itemKey(state.name),
+                    item_name: state.name,
+                    rating,
+                    comment: comment || null
+                },
+                { onConflict: "user_id,item_key" }
+            );
+
+        if (error) throw error;
+    }
 
     async function initializeForm(state) {
         const form = state.area.querySelector(".review-form");
-
         if (!form) return;
 
         const captchaContainer = form.querySelector(".review-turnstile");
@@ -336,24 +254,19 @@
 
         try {
             const turnstile = await getTurnstile();
-
-            // Používateľ mohol medzitým zavrieť kartu
             if (!form.isConnected) return;
 
             state.widgetId = turnstile.render(captchaContainer, {
-                sitekey: SITE_KEY,
+                sitekey: window.SITE_CONFIG.turnstileSiteKey,
                 theme: "auto"
             });
-
         } catch (error) {
             console.error("Turnstile:", error);
             message.textContent = "CAPTCHA sa nepodarilo načítať. Obnovte stránku.";
         }
 
-
         form.addEventListener("submit", async event => {
             event.preventDefault();
-
             message.textContent = "";
 
             if (!window.turnstile || state.widgetId === null) {
@@ -362,7 +275,6 @@
             }
 
             const captchaToken = window.turnstile.getResponse(state.widgetId);
-
             if (!captchaToken) {
                 message.textContent = "Najprv potvrďte CAPTCHA.";
                 return;
@@ -381,37 +293,36 @@
 
             try {
                 const client = await getSupabase();
-
-                const { data: current, error: userError } =
-                    await client.auth.getUser();
+                const { data: current, error: userError } = await client.auth.getUser();
 
                 if (userError || !current?.user) {
                     throw new Error("Prihlásenie vypršalo. Prihláste sa znova.");
                 }
 
-                const { error: saveError } =
-                    await client.functions.invoke("clever-handler", {
-                        body: {
-                            item_key: itemKey(state.name),
-                            item_name: state.name,
-                            rating,
-                            comment: comment || null,
-                            captchaToken
-                        }
-                    });
+                const { error: saveError } = await client.functions.invoke("clever-handler", {
+                    body: {
+                        item_key: itemKey(state.name),
+                        item_name: state.name,
+                        rating,
+                        comment: comment || null,
+                        captchaToken
+                    }
+                });
 
-                if (saveError) throw saveError;
+                if (saveError) {
+                    const status = saveError?.context?.status;
+                    if (status === 404) {
+                        await saveReviewDirect(client, current.user, state, rating, comment);
+                    } else {
+                        throw saveError;
+                    }
+                }
 
                 message.textContent = "Hodnotenie bolo uložené.";
-
-                // Znovu načítame iba hodnotenia tejto karty
                 await loadReviews(state);
-
             } catch (error) {
                 console.error("Uloženie hodnotenia:", error);
-
-                message.textContent =
-                    error.message || "Nepodarilo sa uložiť hodnotenie.";
+                message.textContent = error.message || "Nepodarilo sa uložiť hodnotenie.";
 
                 if (window.turnstile && state.widgetId !== null) {
                     window.turnstile.reset(state.widgetId);
@@ -422,18 +333,13 @@
         });
     }
 
+    function initReviewCard(card) {
+        if (!card || statesByCard.has(card)) return;
 
-    // =========================================
-    // VYTVORENIE TLAČIDIEL PRE KARTY
-    // =========================================
-
-    cards.forEach(card => {
         const nameElement = card.querySelector(".skin-name");
-
         if (!nameElement) return;
 
         const name = nameElement.textContent.trim();
-
         if (!name) return;
 
         const body = card.querySelector(".card-body") || card;
@@ -464,9 +370,9 @@
             widgetId: null
         };
 
-        button.addEventListener("click", async () => {
+        statesByCard.set(card, state);
 
-            // Zatvorenie
+        button.addEventListener("click", async () => {
             if (!area.hidden) {
                 area.hidden = true;
                 button.setAttribute("aria-expanded", "false");
@@ -474,23 +380,19 @@
                 return;
             }
 
-            // Otvorenie
             area.hidden = false;
             button.setAttribute("aria-expanded", "true");
             button.textContent = "Skryť hodnotenia";
 
-            // Ak už boli načítané, nepýtame ich znova
-            if (state.loaded) return;
-
-            // Zabránenie opakovanému načítaniu
-            if (state.loading) return;
+            if (state.loaded || state.loading) return;
 
             state.loading = true;
-
             await loadReviews(state);
-
             state.loading = false;
         });
-    });
+    }
 
+    window.initReviewCard = initReviewCard;
+
+    document.querySelectorAll(".skin-card").forEach(initReviewCard);
 })();
