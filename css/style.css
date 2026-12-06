@@ -771,6 +771,13 @@ html[data-theme="dark"] .auth-container {
     line-height: 1.7;
 }
 
+.latest-info p.skin-author {
+    margin: -6px 0 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
 .latest-info small {
     color: var(--secondary);
 }

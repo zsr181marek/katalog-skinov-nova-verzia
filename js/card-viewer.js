@@ -156,7 +156,8 @@
     function openSlideModal(slide) {
         const imgEl = slide.querySelector(".latest-image img");
         const titleEl = slide.querySelector(".latest-info h3");
-        const descEl = slide.querySelector(".latest-info p");
+        const authorEl = slide.querySelector(".latest-info .skin-author");
+        const descEl = slide.querySelector(".latest-info p:not(.skin-author)");
         const badgeEl = slide.querySelector(".latest-info .type-badge");
         const btnEl = slide.querySelector(".latest-info a.latest-button");
 
@@ -165,6 +166,7 @@
         showPreview({
             imgSrc: imgEl.src,
             title: titleEl.textContent.trim(),
+            authorText: authorEl ? authorEl.textContent.trim() : "",
             desc: descEl ? descEl.textContent.trim() : "",
             badgeClass: badgeEl ? badgeEl.className : "",
             badgeText: badgeEl ? badgeEl.textContent.trim() : "",
