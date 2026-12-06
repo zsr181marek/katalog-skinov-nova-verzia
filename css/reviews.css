@@ -65,8 +65,11 @@
     color: var(--review-text);
 }
 
+.review-form input[type="text"],
 .review-form select,
-.review-form textarea {
+.review-form textarea,
+.review-reply-form input[type="text"],
+.review-reply-form textarea {
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
@@ -78,8 +81,11 @@
     background: var(--review-input-bg);
 }
 
+.review-form input[type="text"]:focus,
 .review-form select:focus,
-.review-form textarea:focus {
+.review-form textarea:focus,
+.review-reply-form input[type="text"]:focus,
+.review-reply-form textarea:focus {
     outline: none;
     border-color: var(--review-green);
     box-shadow: 0 0 0 3px rgba(46, 204, 113, 0.12);
@@ -183,6 +189,98 @@
     color: var(--review-text);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+.review-author {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--review-text);
+}
+
+.review-admin-email {
+    font-size: 12px;
+    color: var(--review-secondary);
+    overflow-wrap: anywhere;
+}
+
+.review-thread {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.review-thread-msg {
+    padding: 8px 11px;
+    border-left: 3px solid var(--review-border);
+    background: var(--review-input-bg);
+    border-radius: 0 7px 7px 0;
+}
+
+.review-thread-msg-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.review-thread-msg p {
+    margin: 4px 0 0;
+    color: var(--review-text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.review-reply-toggle {
+    margin-top: 8px;
+    padding: 4px 10px;
+    border: 1px solid var(--review-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--review-text);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.review-reply-toggle:hover {
+    border-color: var(--review-green);
+    color: var(--review-green-dark);
+}
+
+.review-reply-form {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px solid var(--review-border);
+    border-radius: 8px;
+    background: var(--review-input-bg);
+}
+
+.review-reply-form[hidden] {
+    display: none;
+}
+
+.review-reply-form textarea {
+    min-height: 60px;
+    resize: vertical;
+}
+
+.review-reply-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.review-reply-cancel {
+    border: 1px solid var(--review-border);
+    border-radius: 7px;
+    padding: 8px 12px;
+    background: transparent;
+    color: var(--review-secondary);
+    font-weight: 700;
+    cursor: pointer;
 }
 
 /* TLAČIDLO HODNOTENIA A KOMENTÁROV */

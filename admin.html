@@ -72,6 +72,26 @@
     const date = s => new Date(s).toLocaleString("sk-SK");
 
     let db = null;
+    let currentAdminUser = null;
+
+    async function fetchAdminEmails(userIds) {
+      const ids = Array.from(new Set((userIds || []).filter(Boolean)));
+      const map = {};
+      if (!ids.length) return map;
+      try {
+        const { data, error } = await db.rpc("admin_get_user_emails", { p_user_ids: ids });
+        if (!error && Array.isArray(data)) {
+          data.forEach(row => {
+            if (row && row.user_id && row.email) {
+              map[row.user_id] = row.email;
+            }
+          });
+        }
+      } catch {
+        // RPC ešte nemusí byť spustené v Supabase
+      }
+      return map;
+    }
 
     async function start() {
       db = await window.getSiteSupabase();
@@ -95,6 +115,7 @@
         return;
       }
 
+      currentAdminUser = user;
       statusBox.className = "alert alert-success";
       statusBox.textContent = "Prihlásený ako administrátor.";
       submissionsSection.hidden = false;
@@ -126,14 +147,14 @@
       let hasAuthorCol = true;
       let { data, error } = await db
         .from("catalog_submissions")
-        .select("id,title,category,mod_type,description,image_url,download_url,author_name,status,admin_note,created_at")
+        .select("id,user_id,title,category,mod_type,description,image_url,download_url,author_name,status,admin_note,created_at")
         .order("created_at", { ascending: false });
 
       if (error && String(error.message || "").includes("author_name")) {
         hasAuthorCol = false;
         ({ data, error } = await db
           .from("catalog_submissions")
-          .select("id,title,category,mod_type,description,image_url,download_url,status,admin_note,created_at")
+          .select("id,user_id,title,category,mod_type,description,image_url,download_url,status,admin_note,created_at")
           .order("created_at", { ascending: false }));
       }
 
@@ -148,6 +169,8 @@
         return;
       }
 
+      const subEmails = await fetchAdminEmails(data.map(s => s.user_id));
+
       // Čakajúce požiadavky zobraziť ako prvé
       data.sort((a, b) => (a.status === "pending" ? -1 : 1) - (b.status === "pending" ? -1 : 1));
 
@@ -156,6 +179,7 @@
         const st = STATUS_BADGE[s.status] || STATUS_BADGE.pending;
         const safeImg = window.isSafeHttpsUrl(s.image_url) ? esc(s.image_url) : "";
         const safeDownload = window.isSafeHttpsUrl(s.download_url) ? esc(s.download_url) : "#";
+        const uploaderEmail = subEmails[s.user_id] || ("ID: " + String(s.user_id || "").slice(0, 8));
         return `
           <article class="review-admin-card">
             <div class="d-flex justify-content-between gap-2 flex-wrap mb-2">
@@ -176,6 +200,7 @@
                   <strong>Odkaz na stiahnutie:</strong>
                   <a href="${safeDownload}" target="_blank" rel="noopener noreferrer">${safeDownload}</a>
                 </p>
+                <p class="mb-1 muted"><strong>Účet odosielateľa:</strong> ${esc(uploaderEmail)}</p>
                 ${s.author_name ? `<p class="mb-0"><strong>Autor / Nickname:</strong> ${esc(s.author_name)}</p>` : ""}
               </div>
             </div>
@@ -262,9 +287,15 @@
     async function refreshReviews() {
       list.innerHTML = '<p class="text-muted">Načítavam komentáre…</p>';
 
-      const { data, error } = await db.from("catalog_reviews")
-        .select("id,item_name,item_key,rating,comment,created_at,admin_reply,admin_reply_at")
+      let { data, error } = await db.from("catalog_reviews")
+        .select("id,user_id,item_name,item_key,rating,comment,author_name,created_at,admin_reply,admin_reply_at")
         .order("created_at", { ascending: false });
+
+      if (error && String(error.message || "").includes("author_name")) {
+        ({ data, error } = await db.from("catalog_reviews")
+          .select("id,user_id,item_name,item_key,rating,comment,created_at,admin_reply,admin_reply_at")
+          .order("created_at", { ascending: false }));
+      }
 
       if (error) {
         list.innerHTML = '<div class="alert alert-danger">Komentáre sa nepodarilo načítať. Skontrolujte SQL a RLS nastavenia.</div>';
@@ -277,15 +308,67 @@
         return;
       }
 
+      let messages = [];
+      let hasMessagesTable = true;
+      const reviewIds = data.map(r => r.id);
+      if (reviewIds.length) {
+        const msgRes = await db
+          .from("catalog_review_messages")
+          .select("id,review_id,user_id,is_admin,author_name,message,created_at")
+          .in("review_id", reviewIds)
+          .order("created_at", { ascending: true });
+        if (msgRes.error) {
+          hasMessagesTable = false;
+        } else {
+          messages = msgRes.data || [];
+        }
+      }
+
+      const emailMap = await fetchAdminEmails([
+        ...data.map(r => r.user_id),
+        ...messages.map(m => m.user_id)
+      ]);
+
+      const messagesByReview = {};
+      messages.forEach(m => {
+        if (!messagesByReview[m.review_id]) messagesByReview[m.review_id] = [];
+        messagesByReview[m.review_id].push(m);
+      });
+
       list.innerHTML = data.map(r => {
         const revId = Number(r.id);
+        const authorEmail = emailMap[r.user_id] || ("ID: " + String(r.user_id || "").slice(0, 8));
+        const nickPart = r.author_name ? ` • Prezývka: ${esc(r.author_name)}` : "";
+        const thread = messagesByReview[r.id] || [];
+
+        const threadHtml = thread.map(m => {
+          const sender = m.is_admin
+            ? "Správca"
+            : ((emailMap[m.user_id] || ("ID: " + String(m.user_id || "").slice(0, 8))) + (m.author_name ? ` (${m.author_name})` : ""));
+          return `
+            <div class="border rounded p-2 mb-2 ${m.is_admin ? "bg-light border-success" : "bg-white"}">
+              <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-1">
+                <strong class="${m.is_admin ? "text-success" : ""}">${esc(sender)}</strong>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="muted">${date(m.created_at)}</span>
+                  <button type="button" class="btn btn-sm btn-outline-danger" data-del-msg="${Number(m.id)}">Zmazať</button>
+                </div>
+              </div>
+              <div style="white-space:pre-wrap">${esc(m.message)}</div>
+            </div>
+          `;
+        }).join("");
+
         return `
         <article class="review-admin-card">
           <div class="d-flex justify-content-between gap-3 flex-wrap">
-            <h3 class="h5 mb-1">
-              ${esc(r.item_name)}
-              <span class="text-warning">${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}${"☆".repeat(5 - Math.max(0, Math.min(5, Number(r.rating) || 0)))}</span>
-            </h3>
+            <div>
+              <h3 class="h5 mb-1">
+                ${esc(r.item_name)}
+                <span class="text-warning">${"★".repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}${"☆".repeat(5 - Math.max(0, Math.min(5, Number(r.rating) || 0)))}</span>
+              </h3>
+              <p class="muted mb-2"><strong>Od:</strong> ${esc(authorEmail)}${nickPart}</p>
+            </div>
             <span class="muted">${date(r.created_at)}</span>
           </div>
 
@@ -294,22 +377,36 @@
             ${esc(r.comment || "Bez textového komentára")}
           </p>
 
+          ${r.admin_reply ? `
+            <div class="border-start border-3 border-success ps-3 py-1 mb-3 bg-light">
+              <strong class="text-success">Pôvodná odpoveď správcu</strong>
+              <div style="white-space:pre-wrap">${esc(r.admin_reply)}</div>
+            </div>
+          ` : ""}
+
+          ${threadHtml ? `
+            <div class="mb-3">
+              <strong class="d-block mb-2">Diskusia vo vlákne:</strong>
+              ${threadHtml}
+            </div>
+          ` : ""}
+
           <label class="form-label fw-semibold" for="reply-${revId}">
-            Odpoveď správcu
+            ${hasMessagesTable ? "Pridať novú odpoveď do diskusie" : "Odpoveď správcu"}
           </label>
 
           <textarea class="form-control mb-2"
             id="reply-${revId}"
             maxlength="2000"
-            placeholder="Napíšte odpoveď…">${esc(r.admin_reply || "")}</textarea>
+            placeholder="Napíšte odpoveď…">${hasMessagesTable ? "" : esc(r.admin_reply || "")}</textarea>
 
           <div class="d-flex gap-2 align-items-center flex-wrap">
             <button class="btn btn-primary" data-save="${revId}">
-              Uložiť odpoveď
+              ${hasMessagesTable ? "Odoslať odpoveď" : "Uložiť odpoveď"}
             </button>
 
             <button class="btn btn-danger" data-delete="${revId}">
-              Zmazať
+              Zmazať celé vlákno
             </button>
 
             <span class="muted" id="msg-${revId}"></span>
@@ -320,9 +417,35 @@
 
       list.querySelectorAll("[data-save]").forEach(button => {
         button.addEventListener("click", async () => {
-          const id = button.dataset.save;
+          const id = Number(button.dataset.save);
           const reply = document.getElementById("reply-" + id).value.trim();
           const msg = document.getElementById("msg-" + id);
+
+          if (hasMessagesTable) {
+            if (!reply) {
+              msg.textContent = "Napíšte text odpovede.";
+              return;
+            }
+            button.disabled = true;
+            msg.textContent = "Odosielam…";
+
+            const { error: msgErr } = await db.from("catalog_review_messages").insert({
+              review_id: id,
+              user_id: currentAdminUser.id,
+              is_admin: true,
+              message: reply
+            });
+
+            button.disabled = false;
+
+            if (msgErr) {
+              msg.textContent = "Chyba pri odosielaní.";
+              console.error(msgErr);
+            } else {
+              await refreshReviews();
+            }
+            return;
+          }
 
           button.disabled = true;
           msg.textContent = "Ukladám…";
@@ -343,6 +466,27 @@
         });
       });
 
+      list.querySelectorAll("[data-del-msg]").forEach(button => {
+        wireDeleteConfirm(button, async () => {
+          const msgId = Number(button.dataset.delMsg);
+          button.disabled = true;
+          button.textContent = "Mažem…";
+
+          const { error: delMsgErr } = await db
+            .from("catalog_review_messages")
+            .delete()
+            .eq("id", msgId);
+
+          if (delMsgErr) {
+            button.disabled = false;
+            button.textContent = "Zmazať";
+            console.error(delMsgErr);
+          } else {
+            await refreshReviews();
+          }
+        });
+      });
+
       list.querySelectorAll("[data-delete]").forEach(button => {
         wireDeleteConfirm(button, async () => {
           const id = button.dataset.delete;
@@ -358,7 +502,7 @@
 
           if (deleteError) {
             button.disabled = false;
-            button.textContent = "Zmazať";
+            button.textContent = "Zmazať celé vlákno";
             msg.textContent = "Nepodarilo sa vymazať (skontrolujte RLS).";
             console.error(deleteError);
           } else {
