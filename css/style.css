@@ -1078,21 +1078,32 @@ Menu je rozbaliteľné do šírky 1349 px.
 
     /* Prepínač témy */
 
+    .navbar #offcanvasNavbar .nav-link {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding: 10px 0;
+    }
+
     .navbar #offcanvasNavbar .nav-item.d-flex {
-        align-items: flex-start;
-        margin-left: 0;
-        margin-top: 15px;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        width: 100%;
+        margin: 16px 0 0 !important;
+        padding: 0;
     }
 
     /* Indikátor prihlásenia */
 
     .navbar .auth-indicator {
         position: static;
+        right: auto;
         transform: none;
         display: inline-flex;
+        flex-wrap: wrap;
         width: fit-content;
         max-width: 100%;
-        margin: 8px 0 0;
+        margin: 0;
     }
 
     .navbar .auth-status-nav-item {
@@ -1100,7 +1111,7 @@ Menu je rozbaliteľné do šírky 1349 px.
         flex-direction: column;
         align-items: flex-start;
         width: 100%;
-        margin-top: 8px;
+        margin: 14px 0 0 !important;
     }
 }
 
@@ -1163,16 +1174,23 @@ Menu je rozbaliteľné do šírky 1349 px.
         display: flex;
         flex-direction: row;
         align-items: center;
+        flex-shrink: 0;
         width: auto;
     }
 
     .navbar #offcanvasNavbar .nav-link {
-        margin-left: 2px !important;
-        margin-right: 2px !important;
-        padding-left: 6px;
-        padding-right: 6px;
-        font-size: 0.88rem;
+        margin-left: 1px !important;
+        margin-right: 1px !important;
+        padding: 6px 5px;
+        font-size: 0.82rem;
         white-space: nowrap;
+    }
+
+    .navbar #offcanvasNavbar .nav-item.d-flex {
+        flex-direction: row !important;
+        align-items: center !important;
+        flex-shrink: 0;
+        margin: 0 0 0 8px !important;
     }
 
     .navbar > .container {
@@ -1186,13 +1204,16 @@ Menu je rozbaliteľné do šírky 1349 px.
     .navbar .auth-indicator {
         position: static;
         transform: none;
-        margin: 0 0 0 10px;
+        flex-shrink: 0;
+        margin: 0;
     }
 
     .navbar .auth-status-nav-item {
         flex-direction: row;
         align-items: center;
+        flex-shrink: 0;
         width: auto;
+        margin: 0 0 0 10px !important;
     }
 }
 
@@ -1204,20 +1225,14 @@ Menu je rozbaliteľné do šírky 1349 px.
 
     .auth-indicator {
         gap: 5px;
-        margin-left: 4px;
-        padding: 4px 6px;
-        font-size: 11px;
+        margin-left: 0;
+        padding: 5px 8px;
+        font-size: 11.5px;
     }
 
     .auth-logout {
-        margin-left: 1px;
-        padding-left: 5px;
-    }
-
-    .navbar .auth-indicator {
-        right: 8px;
-        padding: 4px 6px;
-        font-size: 11px;
+        margin-left: 2px;
+        padding-left: 6px;
     }
 }
 
@@ -1858,6 +1873,21 @@ html[data-theme="dark"] .skin-modal {
 .skin-modal-title {
     margin: 0 0 8px;
     font-weight: 800;
+}
+
+.skin-author {
+    margin: 0;
+    color: var(--secondary);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.skin-modal-author {
+    margin: -2px 0 10px;
+    color: var(--secondary);
+    font-size: 13.5px;
+    font-weight: 700;
 }
 
 .skin-modal-desc {

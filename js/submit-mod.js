@@ -71,11 +71,19 @@
         if (!myList) return;
         myList.textContent = "Načítavam tvoje odoslané módy…";
 
-        const { data, error } = await client
+        let { data, error } = await client
             .from("catalog_submissions")
-            .select("id,title,category,status,admin_note,created_at")
+            .select("id,title,category,status,admin_note,author_name,created_at")
             .eq("user_id", user.id)
             .order("created_at", { ascending: false });
+
+        if (error && String(error.message || "").includes("author_name")) {
+            ({ data, error } = await client
+                .from("catalog_submissions")
+                .select("id,title,category,status,admin_note,created_at")
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: false }));
+        }
 
         if (error) {
             myList.textContent = "Nepodarilo sa načítať tvoje požiadavky.";
@@ -107,8 +115,10 @@
 
             const meta = document.createElement("small");
             meta.className = "text-muted d-block mt-1";
+            const authorPart = item.author_name ? " • Autor: " + item.author_name : "";
             meta.textContent =
                 (CATEGORY_LABELS[item.category] || item.category) +
+                authorPart +
                 " • " +
                 new Date(item.created_at).toLocaleDateString("sk-SK");
 
@@ -144,6 +154,8 @@
             message.textContent = "";
 
             const title = document.getElementById("modTitle").value.trim();
+            const authorInput = document.getElementById("modAuthor");
+            const authorName = authorInput ? authorInput.value.trim() : "";
             const category = document.getElementById("modCategory").value;
             const modType = document.getElementById("modType").value;
             const description = document.getElementById("modDescription").value.trim();
@@ -153,6 +165,10 @@
 
             if (title.length < 2 || title.length > 100) {
                 showMessage("Názov musí mať 2 až 100 znakov.", true);
+                return;
+            }
+            if (authorName.length > 40) {
+                showMessage("Nickname autora môže mať maximálne 40 znakov.", true);
                 return;
             }
             if (description.length < 5 || description.length > 500) {
@@ -192,17 +208,22 @@
                     finalImageUrl = pub.publicUrl;
                 }
 
+                const insertPayload = {
+                    user_id: user.id,
+                    title,
+                    category,
+                    mod_type: modType,
+                    description,
+                    image_url: finalImageUrl,
+                    download_url: downloadUrl
+                };
+                if (authorName) {
+                    insertPayload.author_name = authorName;
+                }
+
                 const { error: insertError } = await client
                     .from("catalog_submissions")
-                    .insert({
-                        user_id: user.id,
-                        title,
-                        category,
-                        mod_type: modType,
-                        description,
-                        image_url: finalImageUrl,
-                        download_url: downloadUrl
-                    });
+                    .insert(insertPayload);
 
                 if (insertError) throw insertError;
 

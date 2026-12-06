@@ -36,6 +36,7 @@
                 <div class="skin-modal-body">
                     <span class="type-badge skin-modal-badge"></span>
                     <h3 class="skin-modal-title"></h3>
+                    <p class="skin-modal-author" hidden></p>
                     <p class="skin-modal-desc"></p>
                     <div class="skin-modal-actions">
                         <a class="skin-modal-download" href="#" target="_blank" rel="noopener noreferrer">Stiahnuť</a>
@@ -80,11 +81,12 @@
         }
     }
 
-    function showPreview({ imgSrc, title, desc, badgeClass, badgeText, downloadHref, categoryPage }) {
+    function showPreview({ imgSrc, title, authorText, desc, badgeClass, badgeText, downloadHref, categoryPage }) {
         const modal = ensureModal();
         const modalImg = modal.querySelector(".skin-modal-img");
         const modalBadge = modal.querySelector(".skin-modal-badge");
         const modalTitle = modal.querySelector(".skin-modal-title");
+        const modalAuthor = modal.querySelector(".skin-modal-author");
         const modalDesc = modal.querySelector(".skin-modal-desc");
         const modalDownload = modal.querySelector(".skin-modal-download");
         const modalCat = modal.querySelector(".skin-modal-category");
@@ -92,6 +94,13 @@
         modalImg.src = isSafeImageSrc(imgSrc) ? imgSrc : "";
         modalImg.alt = title;
         modalTitle.textContent = title;
+        if (authorText) {
+            modalAuthor.textContent = authorText;
+            modalAuthor.hidden = false;
+        } else {
+            modalAuthor.textContent = "";
+            modalAuthor.hidden = true;
+        }
         modalDesc.textContent = desc;
 
         if (badgeText) {
@@ -125,6 +134,7 @@
     function openCardModal(card) {
         const imgEl = card.querySelector(".skin-img-wrap img");
         const nameEl = card.querySelector(".skin-name");
+        const authorEl = card.querySelector(".skin-author");
         const descEl = card.querySelector(".skin-desc");
         const badgeEl = card.querySelector(".type-badge");
         const btnEl = card.querySelector(".card-body a.btn");
@@ -134,6 +144,7 @@
         showPreview({
             imgSrc: imgEl.src,
             title: nameEl.textContent.trim(),
+            authorText: authorEl ? authorEl.textContent.trim() : "",
             desc: descEl ? descEl.textContent.trim() : "",
             badgeClass: badgeEl ? badgeEl.className : "",
             badgeText: badgeEl ? badgeEl.textContent.trim() : "",

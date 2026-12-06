@@ -72,7 +72,16 @@
         btn.rel = "noopener noreferrer";
         btn.textContent = "Stiahnuť";
 
-        body.append(name, desc, btn);
+        const authorText = typeof item.author_name === "string" ? item.author_name.trim() : "";
+        if (authorText) {
+            const author = document.createElement("p");
+            author.className = "skin-author";
+            author.textContent = "Autor: " + authorText;
+            body.append(name, author, desc, btn);
+        } else {
+            body.append(name, desc, btn);
+        }
+
         card.append(imgWrap, body);
         col.appendChild(card);
 
@@ -81,19 +90,25 @@
 
     try {
         const client = await window.getSiteSupabase();
-        let query = client
-            .from("catalog_submissions")
-            .select("id,title,category,mod_type,description,image_url,download_url,created_at")
-            .eq("status", "approved")
-            .order("created_at", { ascending: false });
+        const buildQuery = function (selectCols) {
+            let q = client
+                .from("catalog_submissions")
+                .select(selectCols)
+                .eq("status", "approved")
+                .order("created_at", { ascending: false });
 
-        if (category === "home") {
-            query = query.limit(8);
-        } else {
-            query = query.eq("category", category);
+            if (category === "home") {
+                q = q.limit(8);
+            } else {
+                q = q.eq("category", category);
+            }
+            return q;
+        };
+
+        let { data, error } = await buildQuery("id,title,category,mod_type,description,image_url,download_url,author_name,created_at");
+        if (error && String(error.message || "").includes("author_name")) {
+            ({ data, error } = await buildQuery("id,title,category,mod_type,description,image_url,download_url,created_at"));
         }
-
-        const { data, error } = await query;
         if (error || !data || !data.length) return;
 
         const emptyMsg = container.querySelector(".info-big");

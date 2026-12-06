@@ -123,10 +123,19 @@
     async function refreshSubmissions() {
       submissionsList.innerHTML = '<p class="text-muted">Načítavam požiadavky…</p>';
 
-      const { data, error } = await db
+      let hasAuthorCol = true;
+      let { data, error } = await db
         .from("catalog_submissions")
-        .select("id,title,category,mod_type,description,image_url,download_url,status,admin_note,created_at")
+        .select("id,title,category,mod_type,description,image_url,download_url,author_name,status,admin_note,created_at")
         .order("created_at", { ascending: false });
+
+      if (error && String(error.message || "").includes("author_name")) {
+        hasAuthorCol = false;
+        ({ data, error } = await db
+          .from("catalog_submissions")
+          .select("id,title,category,mod_type,description,image_url,download_url,status,admin_note,created_at")
+          .order("created_at", { ascending: false }));
+      }
 
       if (error) {
         submissionsList.innerHTML = '<div class="alert alert-danger">Požiadavky sa nepodarilo načítať. Skontrolujte SQL nastavenia.</div>';
@@ -167,8 +176,14 @@
                   <strong>Odkaz na stiahnutie:</strong>
                   <a href="${safeDownload}" target="_blank" rel="noopener noreferrer">${safeDownload}</a>
                 </p>
+                ${s.author_name ? `<p class="mb-0"><strong>Autor / Nickname:</strong> ${esc(s.author_name)}</p>` : ""}
               </div>
             </div>
+
+            ${hasAuthorCol ? `
+            <label class="form-label fw-semibold" for="sub-author-${subId}">Autor / Nickname (nepovinné – ak vymažeš, nezobrazí sa)</label>
+            <input type="text" class="form-control mb-2" id="sub-author-${subId}" maxlength="40"
+              value="${esc(s.author_name || "")}" placeholder="Bez autora (ak je prázdne, nič sa nezobrazí)">` : ""}
 
             <label class="form-label fw-semibold" for="sub-note-${subId}">Poznámka správcu (nepovinné)</label>
             <input type="text" class="form-control mb-2" id="sub-note-${subId}" maxlength="500"
@@ -186,16 +201,22 @@
 
       async function updateStatus(id, status) {
         const note = document.getElementById("sub-note-" + id).value.trim();
+        const authorInput = document.getElementById("sub-author-" + id);
         const msg = document.getElementById("sub-msg-" + id);
         msg.textContent = "Ukladám…";
 
+        const payload = {
+          status,
+          admin_note: note || null,
+          reviewed_at: new Date().toISOString()
+        };
+        if (authorInput) {
+          payload.author_name = authorInput.value.trim() || null;
+        }
+
         const { error: updateErr } = await db
           .from("catalog_submissions")
-          .update({
-            status,
-            admin_note: note || null,
-            reviewed_at: new Date().toISOString()
-          })
+          .update(payload)
           .eq("id", id);
 
         if (updateErr) {
