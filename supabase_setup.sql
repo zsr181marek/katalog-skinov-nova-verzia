@@ -272,3 +272,6 @@ using (
     or exists (select 1 from public.catalog_admins a where a.user_id = auth.uid())
   )
 );
+
+-- Obnovenie schema cache v Supabase (PostgREST)
+notify pgrst, 'reload schema';

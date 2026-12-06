@@ -233,7 +233,12 @@
                 await loadMySubmissions(client, user);
             } catch (error) {
                 console.error("Odoslanie módu:", error);
-                showMessage("Nepodarilo sa odoslať mód: " + (error.message || "Skús to znova."), true);
+                const msgText = String((error && error.message) || "");
+                if (msgText.includes("author_name")) {
+                    showMessage("V Supabase ešte chýba stĺpec author_name. Spusť SQL príkaz zo supabase_setup.sql v Supabase SQL Editore.", true);
+                } else {
+                    showMessage("Nepodarilo sa odoslať mód: " + (msgText || "Skús to znova."), true);
+                }
             } finally {
                 button.disabled = false;
                 button.textContent = "Odoslať na schválenie";
